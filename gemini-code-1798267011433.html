@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sınav Cevap Anahtarı & Kazanım Portalı</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #0b1220;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: rgba(148, 163, 184, 0.22);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: radial-gradient(circle at top, #1e293b 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      padding-bottom: 96px;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      backdrop-filter: blur(12px);
+      background: rgba(15, 23, 42, 0.86);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .logo-media {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid var(--accent);
+      background: var(--card-2);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .logo-media video {
+      width: 48px;
+      height: 48px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .brand-title { font-weight: 700; font-size: 1rem; }
+    .brand-sub { font-size: 0.78rem; color: var(--muted); }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    select, input, button, textarea {
+      font: inherit;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      padding: 8px 12px;
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: transform 0.08s ease, opacity 0.15s ease, background 0.15s ease;
+    }
+    button:active { transform: scale(0.98); }
+    button.primary { background: var(--accent); color: #061321; border-color: transparent; }
+    button.success { background: var(--accent-2); color: #052010; border-color: transparent; }
+    button.warn { background: var(--warn); color: #1c1202; border-color: transparent; }
+    button.danger { background: var(--danger); color: #fff; border-color: transparent; }
+
+    .container {
+      max-width: 1100px;
+      margin: 18px auto;
+      padding: 0 16px;
+    }
+
+    .subject-tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+      margin-bottom: 14px;
+    }
+
+    .subject-tab {
+      white-space: nowrap;
+      padding: 9px 14px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+    .subject-tab.active {
+      background: var(--accent);
+      color: #061321;
+      border-color: transparent;
+      font-weight: 700;
+    }
+
+    .status-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .stat {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+    .stat .k { font-size: 0.78rem; color: var(--muted); }
+    .stat .v { font-size: 1.2rem; font-weight: 700; margin-top: 2px; }
+
+    .alert {
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+      padding: 12px 14px;
+      border-radius: var(--radius);
+      margin-bottom: 14px;
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .questions {
+      display: grid;
+      gap: 10px;
+    }
+
+    .q-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: grid;
+      grid-template-columns: 78px 1fr;
+      gap: 12px;
+      align-items: center;
+    }
+    .q-card.missing { border-color: rgba(239, 68, 68, 0.65); }
+
+    .q-num {
+      font-size: 1.05rem;
+      font-weight: 800;
+      text-align: center;
+      padding: 10px 6px;
+      border-radius: 10px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
+
+    .q-body { display: grid; gap: 10px; }
+
+    .choices {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .choice-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      font-weight: 700;
+    }
+    .choice-btn.active {
+      background: var(--accent-2);
+      color: #052010;
+      border-color: transparent;
+    }
+
+    .outcome-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .outcome-row input { flex: 1 1 260px; }
+
+    .panel {
+      display: none;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    .panel.open { display: block; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+    }
+
+    .sortable-list {
+      display: grid;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .sortable-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      cursor: grab;
+    }
+
+    .log-box {
+      max-height: 220px;
+      overflow: auto;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      display: grid;
+      gap: 4px;
+    }
+
+    .mobile-dock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 35;
+      background: rgba(15, 23, 42, 0.94);
+      border-top: 1px solid var(--border);
+      padding: 8px 12px;
+      display: flex;
+      gap: 6px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .toast {
+      position: fixed;
+      right: 16px;
+      bottom: 72px;
+      z-index: 50;
+      background: #0f172a;
+      border: 1px solid var(--accent);
+      padding: 10px 14px;
+      border-radius: 10px;
+      display: none;
+    }
+
+    @media (max-width: 640px) {
+      .q-card { grid-template-columns: 1fr; }
+      .q-num { text-align: left; padding: 6px 10px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand" id="brandLogo" title="Ayar paneli için 9 kez tıklayın">
+      <div class="logo-media">
+        <video id="logoVideo" src="Kesikkalkis.mp4" autoplay loop muted playsinline></video>
+      </div>
+      <div>
+        <div class="brand-title" id="subjectBanner">Sınav Cevap Anahtarı</div>
+        <div class="brand-sub" id="syncStatus">Yerel Mod • Ayar için 9 tık</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <select id="examSelect" aria-label="Sınav seç"></select>
+      <button id="autoScrollBtn" type="button">Oto Kaydır: Kapalı</button>
+      <button id="audioBtn" type="button">Ses: Bekleniyor</button>
+      <button id="exportCsvBtn" class="success" type="button">CSV İndir</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="panel" id="adminPanel">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <h2 style="margin:0;">Yönetim & Firebase Ayarları</h2>
+        <button id="closeAdminBtn" type="button">Kapat</button>
+      </div>
+
+      <div class="grid-2" style="margin-top:14px;">
+        <div>
+          <label>Yeni Sınav Adı</label>
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <input id="newExamName" placeholder="Örn: 1. Dönem 1. Ortak Sınav" style="flex:1;" />
+            <button id="addExamBtn" class="primary" type="button">Ekle</button>
+          </div>
+        </div>
+        <div>
+          <label>Seçili Ders Soru Sayısı</label>
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <input id="questionCountInput" type="number" min="1" max="200" style="width:120px;" />
+            <button id="applyCountBtn" class="warn" type="button">Uygula</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2" style="margin-top:14px;">
+        <div>
+          <label>Firebase Realtime Database URL (asia-southeast1)</label>
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <input id="firebaseUrlInput" placeholder="https://...-default-rtdb.asia-southeast1.firebasedatabase.app" style="flex:1;" />
+            <button id="saveFirebaseBtn" class="primary" type="button">Kaydet</button>
+          </div>
+        </div>
+        <div>
+          <label>Ders Ekle (14 Hazır Dersten Seç veya Yaz)</label>
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <input id="customSubjectInput" list="subjectPresets" placeholder="Örn: Almanca" style="flex:1;" />
+            <datalist id="subjectPresets"></datalist>
+            <button id="addSubjectBtn" type="button">Ders Ekle</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;">
+        <label>Ders Sıralaması (Sürükle-Bırak)</label>
+        <div id="sortableSubjects" class="sortable-list"></div>
+      </div>
+
+      <div style="margin-top:14px;">
+        <label>İşlem Logları (IP/Oturum, Zaman, Soru)</label>
+        <div id="logBox" class="log-box"></div>
+      </div>
+    </section>
+
+    <nav class="subject-tabs" id="subjectTabs"></nav>
+
+    <div class="alert" id="missingAlert">
+      <span id="missingText">Eksik soru var.</span>
+      <button id="jumpMissingBtn" class="warn" type="button">İlk Eksiğe Git</button>
+    </div>
+
+    <section class="status-bar">
+      <div class="stat"><div class="k">Tamamlanan</div><div class="v" id="statDone">0 / 0</div></div>
+      <div class="stat"><div class="k">Eksik Soru</div><div class="v" id="statMissing">0</div></div>
+      <div class="stat"><div class="k">Kazanım Girilen</div><div class="v" id="statOutcomes">0</div></div>
+      <div class="stat"><div class="k">Aktif Tema</div><div class="v" id="statTheme">-</div></div>
+    </nav>
+
+    <section class="questions" id="questionsList"></section>
+  </main>
+
+  <div class="mobile-dock" id="mobileDock">
+    <span style="font-size:0.82rem;color:var(--muted);align-self:center;margin-right:4px;">Hızlı Şık:</span>
+    <button type="button" class="choice-btn" data-quick="A">A</button>
+    <button type="button" class="choice-btn" data-quick="B">B</button>
+    <button type="button" class="choice-btn" data-quick="C">C</button>
+    <button type="button" class="choice-btn" data-quick="D">D</button>
+    <button type="button" class="choice-btn" data-quick="E">E</button>
+    <button type="button" id="quickSameOutcome">Aynı Kazanım</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <audio id="bgAudio" src="kuffar.mp3" loop preload="auto"></audio>
+
+  <script>
+    const SUBJECT_THEMES = [
+      { name: "Türkçe", start: "📘", end: "✍️", accent: "#38bdf8", bg: "#0c192c" },
+      { name: "Matematik", start: "📐", end: "➗", accent: "#22c55e", bg: "#0a2117" },
+      { name: "Fizik", start: "⚛️", end: "🧲", accent: "#a855f7", bg: "#1b102c" },
+      { name: "Kimya", start: "🧪", end: "🧫", accent: "#f97316", bg: "#271408" },
+      { name: "Biyoloji", start: "🧬", end: "🌿", accent: "#10b981", bg: "#09221b" },
+      { name: "Tarih", start: "🏛️", end: "📜", accent: "#eab308", bg: "#241d07" },
+      { name: "Coğrafya", start: "🗺️", end: "⛰️", accent: "#06b6d4", bg: "#072129" },
+      { name: "Felsefe", start: "🦉", end: "💭", accent: "#ec4899", bg: "#260c1b" },
+      { name: "Din Kültürü", start: "🕌", end: "📖", accent: "#14b8a6", bg: "#082220" },
+      { name: "İngilizce", start: "🇬🇧", end: "🗣️", accent: "#60a5fa", bg: "#0d1b33" },
+      { name: "Almanca", start: "🇩🇪", end: "🥨", accent: "#facc15", bg: "#231e09" },
+      { name: "Edebiyat", start: "🪶", end: "🎭", accent: "#f43f5e", bg: "#270b13" },
+      { name: "Geometri", start: "📏", end: "🔺", accent: "#84cc16", bg: "#172309" },
+      { name: "Sosyal Bilgiler", start: "🌍", end: "🧭", accent: "#fb923c", bg: "#25150b" }
+    ];
+
+    const STORAGE_KEY = "sinav_portal_state_v2";
+    const SESSION_ID = "sess_" + Math.random().toString(36).slice(2, 8);
+
+    const defaultState = () => ({
+      firebaseUrl: "",
+      activeExamId: "exam_1",
+      activeSubject: "Almanca",
+      autoScroll: false,
+      exams: {
+        exam_1: {
+          name: "Örnek Ortak Sınav",
+          subjectsOrder: ["Almanca", "Türkçe", "Matematik", "Fizik", "Kimya", "Biyoloji"],
+          questionCounts: { Almanca: 20, Türkçe: 20, Matematik: 20, Fizik: 10, Kimya: 10, Biyoloji: 10 },
+          answers: {}
+        }
+      },
+      logs: []
+    });
+
+    let state = loadState();
+    let focusedQuestion = 1;
+    let logoClicks = 0;
+    let logoClickTimer = null;
+    let audioStarted = false;
+
+    function loadState() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (!raw || !raw.exams) return defaultState();
+        return { ...defaultState(), ...raw };
+      } catch {
+        return defaultState();
+      }
+    }
+
+    function addLog(action, detail) {
+      const entry = {
+        time: new Date().toLocaleTimeString("tr-TR"),
+        session: SESSION_ID,
+        action,
+        detail
+      };
+      state.logs.unshift(entry);
+      state.logs = state.logs.slice(0, 120);
+      renderLogs();
+    }
+
+    async function syncFirebase() {
+      if (!state.firebaseUrl) {
+        document.getElementById("syncStatus").textContent = "Yerel Mod • Ayar için 9 tık";
+        return;
+      }
+      const cleanUrl = state.firebaseUrl.replace(/\/+$/, "");
+      try {
+        const res = await fetch(`${cleanUrl}/sinav_portal.json`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ updatedAt: Date.now(), exams: state.exams })
+        });
+        document.getElementById("syncStatus").textContent = res.ok
+          ? "Firebase Senkron (asia-southeast1)"
+          : "Firebase Hata";
+      } catch {
+        document.getElementById("syncStatus").textContent = "Yerel Mod (Bağlantı Yok)";
+      }
+    }
+
+    function saveState(sync = true) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      if (sync) syncFirebase();
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => (el.style.display = "none"), 2200);
+    }
+
+    function currentExam() {
+      return state.exams[state.activeExamId] || Object.values(state.exams)[0];
+    }
+
+    function applyRandomSubjectTheme(subjectName) {
+      const base = SUBJECT_THEMES.find(t => t.name === subjectName) || SUBJECT_THEMES[0];
+      const randomTheme = SUBJECT_THEMES[Math.floor(Math.random() * SUBJECT_THEMES.length)];
+      document.documentElement.style.setProperty("--accent", randomTheme.accent);
+      document.documentElement.style.setProperty("--bg", randomTheme.bg);
+      document.getElementById("subjectBanner").textContent = `${base.start} ${subjectName} ${base.end}`;
+      document.getElementById("statTheme").textContent = `${randomTheme.start} ${randomTheme.name}`;
+    }
+
+    function getAnswerObj(subject, qNum) {
+      const exam = currentExam();
+      exam.answers[subject] ??= {};
+      exam.answers[subject][qNum] ??= { choice: "", outcome: "" };
+      return exam.answers[subject][qNum];
+    }
+
+    function setChoice(qNum, choice, skipScroll = false) {
+      const subj = state.activeSubject;
+      const obj = getAnswerObj(subj, qNum);
+      obj.choice = obj.choice === choice ? "" : choice;
+      focusedQuestion = qNum;
+      addLog("ŞIK", `${subj} S${qNum} -> ${obj.choice || "BOŞ"}`);
+      saveState();
+      renderQuestions();
+      renderStats();
+
+      if (state.autoScroll && !skipScroll && obj.choice) {
+        const nextCard = document.querySelector(`[data-q="${qNum + 1}"]`);
+        if (nextCard) nextCard.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+
+    function setOutcome(qNum, outcome) {
+      const subj = state.activeSubject;
+      const obj = getAnswerObj(subj, qNum);
+      obj.outcome = outcome;
+      focusedQuestion = qNum;
+      addLog("KAZANIM", `${subj} S${qNum}`);
+      saveState();
+      renderStats();
+    }
+
+    function copyPreviousOutcome(qNum) {
+      if (qNum <= 1) return showToast("İlk sorunun üstünde kazanım yok.");
+      const subj = state.activeSubject;
+      const prev = getAnswerObj(subj, qNum - 1).outcome || "";
+      if (!prev.trim()) return showToast("Bir üst soruda kazanım boş.");
+      const curr = getAnswerObj(subj, qNum);
+      curr.outcome = prev;
+      addLog("KAZANIM_KOPYA", `${subj} S${qNum} <- S${qNum - 1}`);
+      saveState();
+      renderQuestions();
+      renderStats();
+      showToast(`S${qNum - 1} kazanımı kopyalandı.`);
+    }
+
+    function renderExamSelect() {
+      const sel = document.getElementById("examSelect");
+      sel.innerHTML = "";
+      Object.entries(state.exams).forEach(([id, ex]) => {
+        const opt = document.createElement("option");
+        opt.value = id;
+        opt.textContent = ex.name;
+        if (id === state.activeExamId) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    function renderTabs() {
+      const exam = currentExam();
+      if (!exam.subjectsOrder.includes(state.activeSubject)) {
+        state.activeSubject = exam.subjectsOrder[0] || "Türkçe";
+      }
+      const tabs = document.getElementById("subjectTabs");
+      tabs.innerHTML = "";
+      exam.subjectsOrder.forEach(subj => {
+        const info = SUBJECT_THEMES.find(t => t.name === subj) || { start: "📝", end: "" };
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "subject-tab" + (subj === state.activeSubject ? " active" : "");
+        btn.textContent = `${info.start} ${subj} ${info.end}`;
+        btn.onclick = () => {
+          state.activeSubject = subj;
+          focusedQuestion = 1;
+          applyRandomSubjectTheme(subj);
+          saveState(false);
+          renderAll();
+        };
+        tabs.appendChild(btn);
+      });
+    }
+
+    function renderQuestions() {
+      const exam = currentExam();
+      const subj = state.activeSubject;
+      const count = exam.questionCounts[subj] || 20;
+      const list = document.getElementById("questionsList");
+      list.innerHTML = "";
+
+      for (let i = 1; i <= count; i++) {
+        const data = getAnswerObj(subj, i);
+        const isMissing = !data.choice;
+
+        const card = document.createElement("div");
+        card.className = "q-card" + (isMissing ? " missing" : "");
+        card.dataset.q = i;
+        card.onclick = () => (focusedQuestion = i);
+
+        const num = document.createElement("div");
+        num.className = "q-num";
+        num.textContent = `S${i}`;
+
+        const body = document.createElement("div");
+        body.className = "q-body";
+
+        const choices = document.createElement("div");
+        choices.className = "choices";
+        ["A", "B", "C", "D", "E"].forEach(ch => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "choice-btn" + (data.choice === ch ? " active" : "");
+          b.textContent = ch;
+          b.onclick = e => {
+            e.stopPropagation();
+            setChoice(i, ch);
+          };
+          choices.appendChild(b);
+        });
+
+        const outRow = document.createElement("div");
+        outRow.className = "outcome-row";
+
+        const inp = document.createElement("input");
+        inp.placeholder = `${i}. soru kazanımı...`;
+        inp.value = data.outcome || "";
+        inp.oninput = e => setOutcome(i, e.target.value);
+
+        const sameBtn = document.createElement("button");
+        sameBtn.type = "button";
+        sameBtn.textContent = "Yukarıdaki kazanımın aynısı";
+        sameBtn.onclick = e => {
+          e.stopPropagation();
+          copyPreviousOutcome(i);
+        };
+
+        outRow.append(inp, sameBtn);
+        body.append(choices, outRow);
+        card.append(num, body);
+        list.appendChild(card);
+      }
+    }
+
+    function renderStats() {
+      const exam = currentExam();
+      const subj = state.activeSubject;
+      const count = exam.questionCounts[subj] || 20;
+      let done = 0;
+      let outcomes = 0;
+      const missingNums = [];
+
+      for (let i = 1; i <= count; i++) {
+        const d = getAnswerObj(subj, i);
+        if (d.choice) done++;
+        else missingNums.push(i);
+        if (d.outcome && d.outcome.trim()) outcomes++;
+      }
+
+      document.getElementById("statDone").textContent = `${done} / ${count}`;
+      document.getElementById("statMissing").textContent = String(missingNums.length);
+      document.getElementById("statOutcomes").textContent = String(outcomes);
+
+      const alertEl = document.getElementById("missingAlert");
+      if (missingNums.length > 0) {
+        alertEl.style.display = "flex";
+        document.getElementById("missingText").textContent =
+          `Eksik sorular (${missingNums.length}): ${missingNums.slice(0, 12).join(", ")}${missingNums.length > 12 ? "..." : ""}`;
+        document.getElementById("jumpMissingBtn").onclick = () => {
+          const target = document.querySelector(`[data-q="${missingNums[0]}"]`);
+          if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+        };
+      } else {
+        alertEl.style.display = "none";
+      }
+    }
+
+    function renderAdminSortable() {
+      const exam = currentExam();
+      const box = document.getElementById("sortableSubjects");
+      box.innerHTML = "";
+      let draggedIdx = null;
+
+      exam.subjectsOrder.forEach((subj, idx) => {
+        const row = document.createElement("div");
+        row.className = "sortable-item";
+        row.draggable = true;
+        row.innerHTML = `<span>☰ ${subj}</span><span style="color:var(--muted);font-size:0.85rem;">${exam.questionCounts[subj] || 20} soru</span>`;
+
+        row.ondragstart = () => (draggedIdx = idx);
+        row.ondragover = e => e.preventDefault();
+        row.ondrop = () => {
+          if (draggedIdx === null || draggedIdx === idx) return;
+          const [moved] = exam.subjectsOrder.splice(draggedIdx, 1);
+          exam.subjectsOrder.splice(idx, 0, moved);
+          draggedIdx = null;
+          addLog("SIRALAMA", exam.subjectsOrder.join(" > "));
+          saveState();
+          renderTabs();
+          renderAdminSortable();
+        };
+        box.appendChild(row);
+      });
+
+      document.getElementById("questionCountInput").value = exam.questionCounts[state.activeSubject] || 20;
+      document.getElementById("firebaseUrlInput").value = state.firebaseUrl || "";
+    }
+
+    function renderLogs() {
+      const box = document.getElementById("logBox");
+      box.innerHTML = state.logs
+        .map(l => `<div>[${l.time}] (${l.session}) <b>${l.action}</b>: ${l.detail}</div>`)
+        .join("");
+    }
+
+    function renderAll() {
+      renderExamSelect();
+      renderTabs();
+      renderQuestions();
+      renderStats();
+      renderAdminSortable();
+      renderLogs();
+      document.getElementById("autoScrollBtn").textContent =
+        `Oto Kaydır: ${state.autoScroll ? "Açık" : "Kapalı"}`;
+    }
+
+    function exportCsv() {
+      const exam = currentExam();
+      const rows = [["Sinav", "Ders", "Soru", "DogruSik", "Kazanim"]];
+      exam.subjectsOrder.forEach(subj => {
+        const count = exam.questionCounts[subj] || 20;
+        for (let i = 1; i <= count; i++) {
+          const d = getAnswerObj(subj, i);
+          rows.push([
+            exam.name,
+            subj,
+            i,
+            d.choice || "",
+            `"${(d.outcome || "").replace(/"/g, '""')}"`
+          ]);
+        }
+      });
+      const csv = "\uFEFF" + rows.map(r => r.join(";")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${exam.name.toLowerCase().replace(/\s+/g, "_")}_cevap_anahtari.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      addLog("CSV", `${exam.name} dışa aktarıldı`);
+      renderLogs();
+    }
+
+    // 9 tıklama ile ayar paneli
+    document.getElementById("brandLogo").addEventListener("click", () => {
+      logoClicks++;
+      clearTimeout(logoClickTimer);
+      logoClickTimer = setTimeout(() => (logoClicks = 0), 2200);
+      if (logoClicks >= 9) {
+        logoClicks = 0;
+        document.getElementById("adminPanel").classList.add("open");
+        showToast("Yönetim paneli açıldı.");
+      }
+    });
+
+    document.getElementById("closeAdminBtn").onclick = () =>
+      document.getElementById("adminPanel").classList.remove("open");
+
+    document.getElementById("examSelect").onchange = e => {
+      state.activeExamId = e.target.value;
+      saveState(false);
+      renderAll();
+    };
+
+    document.getElementById("autoScrollBtn").onclick = () => {
+      state.autoScroll = !state.autoScroll;
+      saveState(false);
+      renderAll();
+    };
+
+    document.getElementById("exportCsvBtn").onclick = exportCsv;
+
+    document.getElementById("addExamBtn").onclick = () => {
+      const name = document.getElementById("newExamName").value.trim();
+      if (!name) return;
+      const id = "exam_" + Date.now();
+      state.exams[id] = {
+        name,
+        subjectsOrder: ["Türkçe", "Matematik", "Fizik", "Kimya", "Biyoloji"],
+        questionCounts: { Türkçe: 20, Matematik: 20, Fizik: 10, Kimya: 10, Biyoloji: 10 },
+        answers: {}
+      };
+      state.activeExamId = id;
+      document.getElementById("newExamName").value = "";
+      addLog("SINAV_EKLE", name);
+      saveState();
+      renderAll();
+    };
+
+    document.getElementById("applyCountBtn").onclick = () => {
+      const n = Math.max(1, Math.min(200, Number(document.getElementById("questionCountInput").value) || 20));
+      currentExam().questionCounts[state.activeSubject] = n;
+      addLog("SORU_SAYISI", `${state.activeSubject}: ${n}`);
+      saveState();
+      renderQuestions();
+      renderStats();
+    };
+
+    document.getElementById("addSubjectBtn").onclick = () => {
+      const name = document.getElementById("customSubjectInput").value.trim();
+      if (!name) return;
+      const exam = currentExam();
+      if (!exam.subjectsOrder.includes(name)) {
+        exam.subjectsOrder.push(name);
+        exam.questionCounts[name] = 20;
+        state.activeSubject = name;
+        addLog("DERS_EKLE", name);
+        saveState();
+        renderAll();
+      }
+      document.getElementById("customSubjectInput").value = "";
+    };
+
+    document.getElementById("saveFirebaseBtn").onclick = () => {
+      state.firebaseUrl = document.getElementById("firebaseUrlInput").value.trim();
+      addLog("FIREBASE", state.firebaseUrl || "Temizlendi");
+      saveState(true);
+      showToast("Firebase URL kaydedildi.");
+    };
+
+    // Mobil hızlı giriş çubuğu
+    document.querySelectorAll("[data-quick]").forEach(btn => {
+      btn.onclick = () => setChoice(focusedQuestion, btn.dataset.quick);
+    });
+    document.getElementById("quickSameOutcome").onclick = () => copyPreviousOutcome(focusedQuestion);
+
+    // Datalist doldur
+    const dl = document.getElementById("subjectPresets");
+    SUBJECT_THEMES.forEach(t => {
+      const op = document.createElement("option");
+      op.value = t.name;
+      dl.appendChild(op);
+    });
+
+    // Siteye girildikten 5 saniye sonra kuffar.mp3 otomatik başlatma
+    const audioEl = document.getElementById("bgAudio");
+    const audioBtn = document.getElementById("audioBtn");
+
+    async function tryPlayAudio() {
+      try {
+        await audioEl.play();
+        audioStarted = true;
+        audioBtn.textContent = "Ses: Açık";
+      } catch {
+        audioBtn.textContent = "Ses: Tıkla";
+      }
+    }
+
+    audioBtn.onclick = () => {
+      if (audioEl.paused) tryPlayAudio();
+      else {
+        audioEl.pause();
+        audioBtn.textContent = "Ses: Kapalı";
+      }
+    };
+
+    setTimeout(tryPlayAudio, 5000);
+    document.addEventListener("pointerdown", () => {
+      if (!audioStarted && audioEl.paused) tryPlayAudio();
+    }, { once: true });
+
+    applyRandomSubjectTheme(state.activeSubject);
+    addLog("OTURUM", "Portal açıldı");
+    renderAll();
+    syncFirebase();
+  </script>
+</body>
+</html>
