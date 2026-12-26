@@ -206,7 +206,6 @@
     .outcome-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .outcome-row input { flex: 1 1 240px; }
 
-    /* Ayarlar Modalı (yalnızca 9 tıklamayla açılır) */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -345,7 +344,6 @@
     <button type="button" id="dockSameBtn">Yukarıdaki Kazanım</button>
   </div>
 
-  <!-- 9 tıklamayla açılan ayarlar paneli -->
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
@@ -374,13 +372,13 @@
 
       <div class="grid-2">
         <div>
-          <label>Firebase Realtime Database URL (asia-southeast1)</label>
+          <label>Firebase Realtime Database URL</label>
           <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;">
-            <input id="fbUrlInput" placeholder="https://...-default-rtdb.asia-southeast1.firebasedatabase.app" style="flex:1;" />
+            <input id="fbUrlInput" style="flex:1;" />
             <button type="button" class="primary" id="saveFbBtn">Kaydet</button>
             <button type="button" id="testFbBtn">Test Et</button>
           </div>
-          <div id="fbStatusText" style="margin-top:6px;font-size:0.82rem;color:var(--muted);">Durum: Kontrol edilmedi</div>
+          <div id="fbStatusText" style="margin-top:6px;font-size:0.82rem;color:var(--muted);">Durum: Hazır</div>
         </div>
         <div>
           <label>Bulut Senkron</label>
@@ -424,14 +422,14 @@
   ></audio>
 
   <script>
+    const DEFAULT_FIREBASE_URL = "https://sinavkazanimlaricevapanahtari-default-rtdb.firebaseio.com";
     const SUBJECTS = [
       "Türkçe", "Matematik", "Fizik", "Kimya", "Biyoloji", "Tarih", "Coğrafya",
       "Felsefe", "Din Kültürü", "İngilizce", "Almanca", "Edebiyat", "Geometri", "Sosyal Bilgiler"
     ];
-    const STORAGE_KEY = "sinav_rain_v4";
+    const STORAGE_KEY = "sinav_rain_v5";
     const SESSION = "s_" + Math.random().toString(36).slice(2, 7);
 
-    // Yağmur damlaları
     (() => {
       const box = document.getElementById("rainDrops");
       for (let i = 0; i < 40; i++) {
@@ -458,10 +456,11 @@
     })();
 
     const defaultState = () => ({
-      fbUrl: "",
+      fbUrl: DEFAULT_FIREBASE_URL,
       activeExam: "ex_1",
       activeSubject: "",
       autoScroll: false,
+      updatedAt: 0,
       exams: {
         ex_1: { name: "Ortak Sınav", order: [], counts: {}, answers: {} }
       },
@@ -472,11 +471,14 @@
     let focusedQ = 1;
     let logoHits = 0;
     let logoTimer = null;
+    let eventSource = null;
 
     function loadState() {
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        return raw && raw.exams ? { ...defaultState(), ...raw } : defaultState();
+        const merged = raw && raw.exams ? { ...defaultState(), ...raw } : defaultState();
+        if (!merged.fbUrl) merged.fbUrl = DEFAULT_FIREBASE_URL;
+        return merged;
       } catch {
         return defaultState();
       }
@@ -501,46 +503,70 @@
     }
 
     function fbEndpoint() {
-      const base = (state.fbUrl || "").trim().replace(/\/+$/, "");
+      const base = (state.fbUrl || DEFAULT_FIREBASE_URL).trim().replace(/\/+$/, "");
       if (!base) return "";
       return base.endsWith(".json") ? base : `${base}/sinav_portal.json`;
+    }
+
+    function connectLiveSync() {
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+      const url = fbEndpoint();
+      if (!url || typeof EventSource === "undefined") return;
+
+      try {
+        eventSource = new EventSource(url);
+        eventSource.addEventListener("put", ev => {
+          try {
+            const msg = JSON.parse(ev.data);
+            const payload = msg && msg.data;
+            if (!payload || !payload.exams) return;
+            if ((payload.updatedAt || 0) <= (state.updatedAt || 0)) return;
+            state.exams = payload.exams;
+            state.updatedAt = payload.updatedAt || Date.now();
+            const ids = Object.keys(state.exams);
+            if (!ids.includes(state.activeExam)) state.activeExam = ids[0] || "ex_1";
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            renderAll();
+            document.getElementById("fbStatusText").textContent = "Durum: Canlı senkron aktif";
+          } catch {}
+        });
+        eventSource.onerror = () => {
+          document.getElementById("fbStatusText").textContent = "Durum: Canlı dinleme beklemede (Rules/URL kontrol)";
+        };
+      } catch {}
     }
 
     async function testFirebase() {
       const url = fbEndpoint();
       const statusEl = document.getElementById("fbStatusText");
-      if (!url) {
-        statusEl.textContent = "Durum: URL girilmedi";
-        return toast("Firebase URL girin.");
-      }
-      if (!url.includes("firebasedatabase.app")) {
-        statusEl.textContent = "Durum: Geçersiz Realtime Database URL";
-        return toast("Geçerli bir Realtime Database URL girin.");
-      }
       statusEl.textContent = "Durum: Test ediliyor...";
       try {
         const r = await fetch(url + "?shallow=true");
         if (r.ok) {
           statusEl.textContent = "Durum: Bağlantı başarılı (OK)";
-          toast("Firebase bağlantısı çalışıyor.");
+          toast("Firebase bağlantısı aktif.");
         } else {
-          statusEl.textContent = `Durum: Hata (${r.status} - Rules/URL kontrol et)`;
+          statusEl.textContent = `Durum: Hata (${r.status} - Realtime Database Rules kontrol et)`;
           toast(`Firebase HTTP ${r.status}`);
         }
       } catch {
-        statusEl.textContent = "Durum: Ağ/CORS hatası";
-        toast("Firebase bağlantısı kurulamadı.");
+        statusEl.textContent = "Durum: Bağlantı kurulamadı";
+        toast("Firebase bağlantı hatası.");
       }
     }
 
     async function pushFirebase() {
       const url = fbEndpoint();
       if (!url) return;
+      state.updatedAt = Date.now();
       try {
         const r = await fetch(url, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ updatedAt: Date.now(), exams: state.exams })
+          body: JSON.stringify({ updatedAt: state.updatedAt, exams: state.exams })
         });
         document.getElementById("fbStatusText").textContent =
           r.ok ? "Durum: Senkronize (PUT OK)" : `Durum: Yazma hatası (${r.status})`;
@@ -551,17 +577,17 @@
 
     async function pullFirebase() {
       const url = fbEndpoint();
-      if (!url) return toast("Önce Firebase URL girin.");
+      if (!url) return;
       try {
         const r = await fetch(url);
         if (!r.ok) return toast(`Okuma hatası: ${r.status}`);
         const data = await r.json();
         if (data && data.exams) {
           state.exams = data.exams;
+          state.updatedAt = data.updatedAt || Date.now();
           const ids = Object.keys(state.exams);
           if (!ids.includes(state.activeExam)) state.activeExam = ids[0] || "ex_1";
-          state.activeSubject = "";
-          saveLocal(false);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
           renderAll();
           log("FB_PULL", "Veri çekildi");
           toast("Firebase verisi yüklendi.");
@@ -572,6 +598,7 @@
     }
 
     function saveLocal(sync = true) {
+      state.updatedAt = Date.now();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       if (sync) pushFirebase();
     }
@@ -734,7 +761,7 @@
         sel.appendChild(op);
       });
 
-      document.getElementById("fbUrlInput").value = state.fbUrl || "";
+      document.getElementById("fbUrlInput").value = state.fbUrl || DEFAULT_FIREBASE_URL;
       document.getElementById("toggleScrollBtn").textContent =
         `Oto Kaydır: ${state.autoScroll ? "Açık" : "Kapalı"}`;
 
@@ -813,7 +840,6 @@
       }
     }
 
-    // Logo video fallback + 9 tıklama
     const logoBtn = document.getElementById("logoBtn");
     const logoVideo = document.getElementById("logoVideo");
     logoVideo.addEventListener("error", () => logoBtn.classList.add("fallback"));
@@ -875,8 +901,9 @@
     };
 
     document.getElementById("saveFbBtn").onclick = () => {
-      state.fbUrl = document.getElementById("fbUrlInput").value.trim();
+      state.fbUrl = document.getElementById("fbUrlInput").value.trim() || DEFAULT_FIREBASE_URL;
       saveLocal(true);
+      connectLiveSync();
       testFirebase();
     };
     document.getElementById("testFbBtn").onclick = testFirebase;
@@ -914,7 +941,6 @@
       dl.appendChild(op);
     });
 
-    // 9 saniye sonra ses
     const audio = document.getElementById("audioPlayer");
     const audioBtn = document.getElementById("toggleAudioBtn");
     async function playAudio() {
@@ -935,7 +961,8 @@
     setTimeout(playAudio, 9000);
 
     renderAll();
-    if (fbEndpoint()) pushFirebase();
+    pullFirebase();
+    connectLiveSync();
   </script>
 </body>
 </html>
