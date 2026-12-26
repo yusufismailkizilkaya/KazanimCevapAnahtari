@@ -375,25 +375,6 @@
         </div>
       </div>
 
-      <div class="grid-2">
-        <div>
-          <label>Firebase Realtime Database URL</label>
-          <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;">
-            <input id="fbUrlInput" style="flex:1;" />
-            <button type="button" class="primary" id="saveFbBtn">Kaydet</button>
-            <button type="button" id="testFbBtn">Test Et</button>
-          </div>
-          <div id="fbStatusText" style="margin-top:6px;font-size:0.82rem;color:var(--muted);">Durum: Hazır</div>
-        </div>
-        <div>
-          <label>Bulut Senkron</label>
-          <div style="display:flex;gap:8px;margin-top:6px;">
-            <button type="button" id="pullFbBtn">Çek</button>
-            <button type="button" class="warn" id="pushFbBtn">Gönder</button>
-          </div>
-        </div>
-      </div>
-
       <div style="margin-top:14px;">
         <label>Ders Ekle ve Soru Sayısı Belirle</label>
         <div style="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap;">
@@ -427,12 +408,15 @@
   ></audio>
 
   <script>
-    const DEFAULT_FIREBASE_URL = "https://sinavkazanimlaricevapanahtari-default-rtdb.firebaseio.com";
+    const DB_BASE_URL = "https://sinavkazanimlaricevapanahtari-default-rtdb.asia-southeast1.firebasedatabase.app";
+    const STATE_URL = `${DB_BASE_URL}/portalState.json`;
+    const LOGS_URL = `${DB_BASE_URL}/portalLogs.json`;
+
     const SUBJECTS = [
       "Türkçe", "Matematik", "Fizik", "Kimya", "Biyoloji", "Tarih", "Coğrafya",
       "Felsefe", "Din Kültürü", "İngilizce", "Almanca", "Edebiyat", "Geometri", "Sosyal Bilgiler"
     ];
-    const STORAGE_KEY = "sinav_rain_v6";
+    const STORAGE_KEY = "sinav_rain_v7";
 
     (() => {
       const box = document.getElementById("rainDrops");
@@ -460,7 +444,6 @@
     })();
 
     const defaultState = () => ({
-      fbUrl: DEFAULT_FIREBASE_URL,
       activeExam: "ex_1",
       activeSubject: "",
       autoScroll: false,
@@ -476,14 +459,13 @@
     let focusedQ = 1;
     let logoHits = 0;
     let logoTimer = null;
-    let eventSource = null;
+    let stateSource = null;
+    let logsSource = null;
 
     function loadState() {
       try {
         const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
-        const merged = raw && raw.exams ? { ...defaultState(), ...raw } : defaultState();
-        if (!merged.fbUrl) merged.fbUrl = DEFAULT_FIREBASE_URL;
-        return merged;
+        return raw && raw.exams ? { ...defaultState(), ...raw } : defaultState();
       } catch {
         return defaultState();
       }
@@ -501,18 +483,31 @@
       toast._t = setTimeout(() => (el.style.display = "none"), 2200);
     }
 
-    function log(type, detail, persist = false) {
+    function normalizeLogs(raw) {
+      if (!raw) return [];
+      if (Array.isArray(raw)) return raw.filter(Boolean).slice(0, 300);
+      return Object.values(raw).filter(Boolean).sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 300);
+    }
+
+    function log(type, detail, pushToCloud = true) {
       const entry = {
+        ts: Date.now(),
         t: new Date().toLocaleString("tr-TR"),
         ip: clientIp,
         type,
         detail
       };
       state.logs.unshift(entry);
-      state.logs = state.logs.slice(0, 200);
+      state.logs = state.logs.slice(0, 300);
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       renderLogs();
-      if (persist) pushFirebase();
+      if (pushToCloud) {
+        fetch(LOGS_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(entry)
+        }).catch(() => {});
+      }
     }
 
     async function fetchClientIp() {
@@ -525,115 +520,86 @@
       } catch {
         clientIp = "BILINMIYOR";
       }
-      log("GIRIS", `Sayfa açıldı (IP: ${clientIp})`, false);
+      log("GIRIS", `Sayfa açıldı (IP: ${clientIp})`, true);
     }
 
-    function fbEndpoint() {
-      const base = (state.fbUrl || DEFAULT_FIREBASE_URL).trim().replace(/\/+$/, "");
-      if (!base) return "";
-      return base.endsWith(".json") ? base : `${base}/sinav_portal.json`;
-    }
-
-    function connectLiveSync() {
-      if (eventSource) {
-        eventSource.close();
-        eventSource = null;
-      }
-      const url = fbEndpoint();
-      if (!url || typeof EventSource === "undefined") return;
-
-      try {
-        eventSource = new EventSource(url);
-        eventSource.addEventListener("put", ev => {
-          try {
-            const msg = JSON.parse(ev.data);
-            const payload = msg && msg.data;
-            if (!payload || !payload.exams) return;
-            if ((payload.updatedAt || 0) <= (state.updatedAt || 0)) return;
-            state.exams = payload.exams;
-            if (Array.isArray(payload.logs) && payload.logs.length > state.logs.length) {
-              state.logs = payload.logs.slice(0, 200);
-            }
-            state.updatedAt = payload.updatedAt || Date.now();
-            const ids = Object.keys(state.exams);
-            if (!ids.includes(state.activeExam)) state.activeExam = ids[0] || "ex_1";
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-            renderAll();
-            document.getElementById("fbStatusText").textContent = "Durum: Canlı senkron aktif";
-          } catch {}
-        });
-        eventSource.onerror = () => {
-          document.getElementById("fbStatusText").textContent = "Durum: Canlı dinleme beklemede";
-        };
-      } catch {}
-    }
-
-    async function testFirebase() {
-      const url = fbEndpoint();
-      const statusEl = document.getElementById("fbStatusText");
-      statusEl.textContent = "Durum: Test ediliyor...";
-      try {
-        const r = await fetch(url + "?shallow=true");
-        if (r.ok) {
-          statusEl.textContent = "Durum: Bağlantı başarılı (OK)";
-          toast("Firebase bağlantısı aktif.");
-        } else {
-          statusEl.textContent = `Durum: Hata (${r.status})`;
-          toast(`Firebase HTTP ${r.status}`);
-        }
-      } catch {
-        statusEl.textContent = "Durum: Bağlantı kurulamadı";
-        toast("Firebase bağlantı hatası.");
-      }
-    }
-
-    async function pushFirebase() {
-      const url = fbEndpoint();
-      if (!url) return;
+    async function pushState() {
       state.updatedAt = Date.now();
       try {
-        const r = await fetch(url, {
+        await fetch(STATE_URL, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             updatedAt: state.updatedAt,
-            exams: state.exams,
-            logs: state.logs.slice(0, 200)
+            activeExam: state.activeExam,
+            exams: state.exams
           })
         });
-        document.getElementById("fbStatusText").textContent =
-          r.ok ? "Durum: Senkronize (PUT OK)" : `Durum: Yazma hatası (${r.status})`;
-      } catch {
-        document.getElementById("fbStatusText").textContent = "Durum: Bağlantı yok";
-      }
+      } catch {}
     }
 
-    async function pullFirebase() {
-      const url = fbEndpoint();
-      if (!url) return;
+    async function pullCloud() {
       try {
-        const r = await fetch(url);
-        if (!r.ok) return toast(`Okuma hatası: ${r.status}`);
-        const data = await r.json();
-        if (data && data.exams) {
-          state.exams = data.exams;
-          if (Array.isArray(data.logs)) state.logs = data.logs.slice(0, 200);
-          state.updatedAt = data.updatedAt || Date.now();
+        const [stRes, lgRes] = await Promise.all([fetch(STATE_URL), fetch(LOGS_URL)]);
+        if (stRes.ok) {
+          const data = await stRes.json();
+          if (data && data.exams) {
+            state.exams = data.exams;
+            state.updatedAt = data.updatedAt || Date.now();
+            const ids = Object.keys(state.exams);
+            if (!ids.includes(state.activeExam)) state.activeExam = ids[0] || "ex_1";
+          }
+        }
+        if (lgRes.ok) {
+          const lgData = await lgRes.json();
+          const cloudLogs = normalizeLogs(lgData);
+          if (cloudLogs.length) state.logs = cloudLogs;
+        }
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        renderAll();
+      } catch {}
+    }
+
+    function connectLiveSync() {
+      if (stateSource) stateSource.close();
+      if (logsSource) logsSource.close();
+
+      if (typeof EventSource === "undefined") return;
+
+      stateSource = new EventSource(STATE_URL);
+      stateSource.addEventListener("put", ev => {
+        try {
+          const msg = JSON.parse(ev.data);
+          const payload = msg && msg.data;
+          if (!payload || !payload.exams) return;
+          if ((payload.updatedAt || 0) <= (state.updatedAt || 0)) return;
+          state.exams = payload.exams;
+          state.updatedAt = payload.updatedAt || Date.now();
           const ids = Object.keys(state.exams);
           if (!ids.includes(state.activeExam)) state.activeExam = ids[0] || "ex_1";
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
           renderAll();
-          toast("Firebase verisi yüklendi.");
-        }
-      } catch {
-        toast("Firebase çekme hatası.");
-      }
+        } catch {}
+      });
+
+      logsSource = new EventSource(LOGS_URL);
+      logsSource.addEventListener("put", ev => {
+        try {
+          const msg = JSON.parse(ev.data);
+          const cloudLogs = normalizeLogs(msg && msg.data);
+          if (cloudLogs.length) {
+            state.logs = cloudLogs;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            renderLogs();
+          }
+        } catch {}
+      });
     }
 
     function saveLocal(sync = true) {
       state.updatedAt = Date.now();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-      if (sync) pushFirebase();
+      if (sync) pushState();
     }
 
     function getAns(subj, q) {
@@ -692,7 +658,7 @@
       const item = getAns(subj, q);
       item.choice = item.choice === ch ? "" : ch;
       focusedQ = q;
-      log("SIK_DEGISTI", `${exam().name} | ${subj} S${q} -> ${item.choice || "BOŞ"}`, false);
+      log("SIK_DEGISTI", `${exam().name} | ${subj} S${q} -> ${item.choice || "BOŞ"}`);
       saveLocal();
       renderQuestions();
       if (state.autoScroll && item.choice) {
@@ -707,7 +673,7 @@
       const prev = getAns(subj, q - 1).outcome || "";
       if (!prev.trim()) return toast("Üst soruda kazanım yok.");
       getAns(subj, q).outcome = prev;
-      log("KAZANIM_KOPYA", `${exam().name} | ${subj} S${q} <- S${q - 1}`, false);
+      log("KAZANIM_KOPYA", `${exam().name} | ${subj} S${q} <- S${q - 1}`);
       saveLocal();
       renderQuestions();
     }
@@ -758,7 +724,7 @@
         inp.value = item.outcome || "";
         inp.onchange = e => {
           item.outcome = e.target.value;
-          log("KAZANIM_GIRIS", `${exam().name} | ${subj} S${i}: "${item.outcome.slice(0, 60)}"`, false);
+          log("KAZANIM_GIRIS", `${exam().name} | ${subj} S${i}: "${item.outcome.slice(0, 60)}"`);
           saveLocal();
         };
 
@@ -798,7 +764,6 @@
         sel.appendChild(op);
       });
 
-      document.getElementById("fbUrlInput").value = state.fbUrl || DEFAULT_FIREBASE_URL;
       document.getElementById("toggleScrollBtn").textContent =
         `Oto Kaydır: ${state.autoScroll ? "Açık" : "Kapalı"}`;
 
@@ -818,7 +783,7 @@
           const [m] = ex.order.splice(dragIdx, 1);
           ex.order.splice(idx, 0, m);
           dragIdx = null;
-          log("DERS_SIRASI", `${ex.name} -> ${ex.order.join(" > ")}`, false);
+          log("DERS_SIRASI", `${ex.name} -> ${ex.order.join(" > ")}`);
           saveLocal();
           renderLobby();
           renderAdmin();
@@ -841,7 +806,7 @@
           const old = ex.counts[subj] || 20;
           const nextCnt = Math.max(1, Math.min(200, Number(cnt.value) || 20));
           ex.counts[subj] = nextCnt;
-          log("SORU_SAYISI", `${ex.name} | ${subj}: ${old} -> ${nextCnt}`, false);
+          log("SORU_SAYISI", `${ex.name} | ${subj}: ${old} -> ${nextCnt}`);
           saveLocal();
           if (state.activeSubject === subj) renderQuestions();
           renderLobby();
@@ -854,7 +819,7 @@
         del.onclick = () => {
           ex.order = ex.order.filter(s => s !== subj);
           if (state.activeSubject === subj) closeSubject();
-          log("DERS_SIL", `${ex.name} | ${subj}`, false);
+          log("DERS_SIL", `${ex.name} | ${subj}`);
           saveLocal();
           renderLobby();
           renderAdmin();
@@ -892,7 +857,7 @@
       logoTimer = setTimeout(() => (logoHits = 0), 3500);
       if (logoHits >= 9) {
         logoHits = 0;
-        log("AYAR_ACILDI", `Ayarlar açıldı (IP: ${clientIp})`, false);
+        log("AYAR_ACILDI", `Ayarlar açıldı (IP: ${clientIp})`);
         renderAdmin();
         document.getElementById("settingsModal").classList.add("open");
       }
@@ -906,7 +871,7 @@
     document.getElementById("examSelect").onchange = e => {
       state.activeExam = e.target.value;
       state.activeSubject = "";
-      log("SINAV_SEC", exam().name, false);
+      log("SINAV_SEC", exam().name);
       saveLocal(false);
       renderAll();
     };
@@ -919,7 +884,7 @@
       state.activeExam = id;
       state.activeSubject = "";
       document.getElementById("newExamName").value = "";
-      log("SINAV_EKLE", name, false);
+      log("SINAV_EKLE", name);
       saveLocal();
       renderAll();
     };
@@ -932,7 +897,7 @@
       if (!ex.order.includes(name)) ex.order.push(name);
       ex.counts[name] = count;
       document.getElementById("subjectNameInput").value = "";
-      log("DERS_EKLE", `${ex.name} | ${name} (${count} soru)`, false);
+      log("DERS_EKLE", `${ex.name} | ${name} (${count} soru)`);
       saveLocal();
       renderLobby();
       renderAdmin();
@@ -940,21 +905,10 @@
 
     document.getElementById("toggleScrollBtn").onclick = () => {
       state.autoScroll = !state.autoScroll;
-      log("OTO_KAYDIR", state.autoScroll ? "Açık" : "Kapalı", false);
+      log("OTO_KAYDIR", state.autoScroll ? "Açık" : "Kapalı");
       saveLocal(false);
       renderAdmin();
     };
-
-    document.getElementById("saveFbBtn").onclick = () => {
-      state.fbUrl = document.getElementById("fbUrlInput").value.trim() || DEFAULT_FIREBASE_URL;
-      log("FB_URL", state.fbUrl, false);
-      saveLocal(true);
-      connectLiveSync();
-      testFirebase();
-    };
-    document.getElementById("testFbBtn").onclick = testFirebase;
-    document.getElementById("pullFbBtn").onclick = pullFirebase;
-    document.getElementById("pushFbBtn").onclick = pushFirebase;
 
     document.getElementById("exportCsvBtn").onclick = () => {
       const ex = exam();
@@ -973,7 +927,7 @@
       a.download = `${ex.name.toLowerCase().replace(/\s+/g, "_")}_cevap_anahtari.csv`;
       a.click();
       URL.revokeObjectURL(url);
-      log("CSV_INDIR", ex.name, false);
+      log("CSV_INDIR", ex.name);
     };
 
     document.querySelectorAll("[data-qopt]").forEach(b => {
@@ -1009,7 +963,7 @@
 
     renderAll();
     fetchClientIp();
-    pullFirebase();
+    pullCloud();
     connectLiveSync();
   </script>
 </body>
