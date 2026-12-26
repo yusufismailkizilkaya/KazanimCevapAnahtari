@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex" />
+  <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex" />
+  <meta name="bingbot" content="noindex, nofollow, noarchive, nosnippet, noimageindex" />
+  <meta name="referrer" content="no-referrer" />
+  <title>&#8203;</title>
+  <style>
+    :root {
+      --glass: rgba(10, 20, 32, 0.58);
+      --glass-strong: rgba(7, 15, 25, 0.84);
+      --border: rgba(186, 230, 253, 0.22);
+      --text: #f1f5f9;
+      --muted: #cbd5e1;
+      --accent: #7dd3fc;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #f87171;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: var(--text);
+      background: #060d16;
+      overflow-x: hidden;
+    }
+
+    /* Yağmur ve cam damlaları katmanı */
+    .rain-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: -2;
+      background:
+        radial-gradient(circle at 20% 15%, rgba(125, 211, 252, 0.16), transparent 45%),
+        radial-gradient(circle at 80% 30%, rgba(56, 189, 248, 0.12), transparent 50%),
+        linear-gradient(180deg, #07111e 0%, #0b1b2d 55%, #060d16 100%);
+    }
+
+    .glass-pane {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      backdrop-filter: blur(2.5px);
+      background:
+        radial-gradient(circle at 12% 22%, rgba(255,255,255,0.08) 0 3px, transparent 4px),
+        radial-gradient(circle at 37% 64%, rgba(255,255,255,0.07) 0 5px, transparent 6px),
+        radial-gradient(circle at 68% 28%, rgba(255,255,255,0.09) 0 4px, transparent 5px),
+        radial-gradient(circle at 84% 72%, rgba(255,255,255,0.06) 0 6px, transparent 7px),
+        radial-gradient(circle at 52% 45%, rgba(255,255,255,0.05) 0 3px, transparent 4px);
+    }
+
+    .rain-layer {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .drop {
+      position: absolute;
+      top: -120px;
+      width: 1.5px;
+      background: linear-gradient(to bottom, transparent, rgba(186, 230, 253, 0.55));
+      animation: fall linear infinite;
+    }
+
+    .bead {
+      position: absolute;
+      border-radius: 999px;
+      background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.7), rgba(125,211,252,0.16) 65%, transparent 100%);
+      box-shadow: inset 0 0 4px rgba(255,255,255,0.35);
+      animation: drip ease-in-out infinite;
+    }
+
+    @keyframes fall {
+      to { transform: translateY(115vh); }
+    }
+
+    @keyframes drip {
+      0%, 100% { transform: translateY(0) scaleY(1); opacity: 0.45; }
+      50% { transform: translateY(26px) scaleY(1.22); opacity: 0.85; }
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: var(--glass-strong);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .logo-box {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 1.5px solid var(--accent);
+      background: #050b12;
+      flex-shrink: 0;
+    }
+
+    .logo-box video {
+      width: 48px;
+      height: 48px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .title-main { font-weight: 700; font-size: 1rem; }
+    .title-sub { font-size: 0.78rem; color: var(--muted); }
+
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    select, input, button {
+      font: inherit;
+      color: var(--text);
+      background: rgba(9, 19, 32, 0.78);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+    }
+
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); color: #051320; border-color: transparent; }
+    button.ok { background: var(--ok); color: #042116; border-color: transparent; }
+    button.warn { background: var(--warn); color: #241602; border-color: transparent; }
+    button.bad { background: var(--bad); color: #2a0707; border-color: transparent; }
+
+    .wrap {
+      max-width: 1060px;
+      margin: 22px auto;
+      padding: 0 16px 96px;
+    }
+
+    .panel {
+      display: none;
+      background: var(--glass-strong);
+      backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+    .panel.open { display: block; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .subject-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+      margin-top: 10px;
+    }
+
+    .subject-card {
+      background: var(--glass);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      cursor: pointer;
+      transition: transform 0.14s ease, border-color 0.14s ease;
+    }
+    .subject-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .subject-card .name { font-size: 1.1rem; font-weight: 700; }
+    .subject-card .meta { font-size: 0.85rem; color: var(--muted); margin-top: 6px; }
+
+    .workspace { display: none; }
+    .workspace.open { display: block; }
+
+    .workspace-top {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .q-list { display: grid; gap: 10px; }
+
+    .q-card {
+      background: var(--glass);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: grid;
+      grid-template-columns: 74px 1fr;
+      gap: 12px;
+      align-items: center;
+    }
+    .q-card.missing { border-color: rgba(248, 113, 113, 0.7); }
+
+    .q-badge {
+      background: rgba(5, 13, 22, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 6px;
+      text-align: center;
+      font-weight: 800;
+    }
+
+    .choices { display: flex; flex-wrap: wrap; gap: 8px; }
+    .opt-btn { width: 44px; height: 44px; border-radius: 10px; font-weight: 700; }
+    .opt-btn.active { background: var(--ok); color: #042116; border-color: transparent; }
+
+    .outcome-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .outcome-row input { flex: 1 1 260px; }
+
+    .admin-list { display: grid; gap: 8px; margin-top: 10px; }
+    .admin-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(5, 13, 22, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .log-box {
+      margin-top: 10px;
+      max-height: 190px;
+      overflow: auto;
+      background: rgba(5, 13, 22, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 0.8rem;
+      display: grid;
+      gap: 4px;
+    }
+
+    .dock {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      z-index: 35;
+      display: none;
+      gap: 6px;
+      justify-content: center;
+      flex-wrap: wrap;
+      padding: 8px 12px;
+      background: var(--glass-strong);
+      backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+    }
+    .dock.open { display: flex; }
+
+    .toast {
+      position: fixed;
+      right: 16px;
+      bottom: 74px;
+      z-index: 60;
+      display: none;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: #061321;
+      border: 1px solid var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <div class="rain-backdrop"></div>
+  <div class="glass-pane"></div>
+  <div class="rain-layer" id="rainLayer"></div>
+
+  <header>
+    <div class="brand" id="logoTrigger" title="Ayarlar için 9 kez tıkla">
+      <div class="logo-box">
+        <video src="Kesikkalkis.mp4" autoplay loop muted playsinline></video>
+      </div>
+      <div>
+        <div class="title-main" id="headerTitle">Ders Seçimi</div>
+        <div class="title-sub" id="syncLabel">Firebase: Bekleniyor</div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <select id="examSelect" aria-label="Sınav seç"></select>
+      <button type="button" id="autoScrollToggle">Oto Kaydır: Kapalı</button>
+      <button type="button" id="audioToggle">Ses: 9sn Bekleniyor</button>
+      <button type="button" class="ok" id="exportCsvBtn">CSV İndir</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <!-- Yalnızca 9 tıklamayla açılan ayar paneli -->
+    <section class="panel" id="settingsPanel">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <h2 style="margin:0;font-size:1.15rem;">Yönetim &amp; Ayarlar</h2>
+        <button type="button" id="closeSettingsBtn">Kapat</button>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <label>Yeni Sınav</label>
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <input id="newExamInput" placeholder="Sınav adı" style="flex:1;" />
+            <button type="button" class="primary" id="addExamBtn">Ekle</button>
+          </div>
+        </div>
+        <div>
+          <label>Firebase Realtime Database URL (asia-southeast1)</label>
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <input id="firebaseUrlInput" placeholder="https://...-default-rtdb.asia-southeast1.firebasedatabase.app" style="flex:1;" />
+            <button type="button" class="primary" id="saveFirebaseBtn">Bağla</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <label>Ders Ekle (Sadece Ayarlar)</label>
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <input id="newSubjectInput" list="presetSubjects" placeholder="Örn: Almanca" style="flex:1;" />
+            <datalist id="presetSubjects"></datalist>
+            <input id="newSubjectCount" type="number" min="1" max="200" value="20" style="width:88px;" />
+            <button type="button" class="ok" id="addSubjectBtn">Ekle</button>
+          </div>
+        </div>
+        <div>
+          <label>Bulut Senkron</label>
+          <div style="display:flex;gap:8px;margin-top:6px;">
+            <button type="button" id="pullFirebaseBtn">Firebase'den Çek</button>
+            <button type="button" class="warn" id="pushFirebaseBtn">Firebase'e Gönder</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top:14px;">
+        <label>Tanımlı Dersler ve Soru Sayıları (Sürükle-Bırak Sırala)</label>
+        <div class="admin-list" id="adminSubjectsList"></div>
+      </div>
+
+      <div style="margin-top:14px;">
+        <label>Kayıt Logları</label>
+        <div class="log-box" id="logBox"></div>
+      </div>
+    </section>
+
+    <!-- Girişte yalnızca ayarlardan eklenen dersler görünür -->
+    <section id="lobbyView">
+      <div class="subject-grid" id="subjectCards"></div>
+    </section>
+
+    <!-- Derse tıklayınca açılan cevap anahtarı ve kazanım ekranı -->
+    <section class="workspace" id="workspaceView">
+      <div class="workspace-top">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <button type="button" id="backToSubjectsBtn">← Derslere Dön</button>
+          <strong id="activeSubjectTitle"></strong>
+          <span id="activeProgress" style="color:var(--muted);font-size:0.9rem;"></span>
+        </div>
+        <button type="button" class="warn" id="jumpMissingBtn" style="display:none;">İlk Eksiğe Git</button>
+      </div>
+      <div class="q-list" id="questionsList"></div>
+    </section>
+  </main>
+
+  <div class="dock" id="mobileDock">
+    <button type="button" class="opt-btn" data-quick="A">A</button>
+    <button type="button" class="opt-btn" data-quick="B">B</button>
+    <button type="button" class="opt-btn" data-quick="C">C</button>
+    <button type="button" class="opt-btn" data-quick="D">D</button>
+    <button type="button" class="opt-btn" data-quick="E">E</button>
+    <button type="button" id="quickCopyOutcome">Yukarıdaki Kazanım</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <audio
+    id="bgmAudio"
+    src="https://raw.githubusercontent.com/yusufismailkizilkaya/ses786/main/kuffar.mp3"
+    loop
+    preload="auto"
+    crossorigin="anonymous"
+  ></audio>
+
+  <script>
+    const PRESETS = [
+      "Türkçe", "Matematik", "Fizik", "Kimya", "Biyoloji", "Tarih", "Coğrafya",
+      "Felsefe", "Din Kültürü", "İngilizce", "Almanca", "Edebiyat", "Geometri", "Sosyal Bilgiler"
+    ];
+
+    const STORAGE_KEY = "p_hidden_exam_v3";
+    const SESSION = "s_" + Math.random().toString(36).slice(2, 7);
+
+    // Yağmur damlaları ve cam boncukları üret
+    (() => {
+      const layer = document.getElementById("rainLayer");
+      for (let i = 0; i < 42; i++) {
+        const d = document.createElement("div");
+        d.className = "drop";
+        d.style.left = Math.random() * 100 + "%";
+        d.style.height = (35 + Math.random() * 75) + "px";
+        d.style.animationDuration = (0.65 + Math.random() * 0.8) + "s";
+        d.style.animationDelay = (-Math.random() * 2) + "s";
+        layer.appendChild(d);
+      }
+      for (let i = 0; i < 24; i++) {
+        const b = document.createElement("div");
+        b.className = "bead";
+        const size = 6 + Math.random() * 14;
+        b.style.width = size + "px";
+        b.style.height = (size * 1.35) + "px";
+        b.style.left = Math.random() * 100 + "%";
+        b.style.top = (Math.random() * 88) + "%";
+        b.style.animationDuration = (3.5 + Math.random() * 5) + "s";
+        b.style.animationDelay = (-Math.random() * 5) + "s";
+        layer.appendChild(b);
+      }
+    })();
+
+    const defaultData = () => ({
+      firebaseUrl: "",
+      activeExamId: "ex_1",
+      activeSubject: "",
+      autoScroll: false,
+      exams: {
+        ex_1: {
+          name: "Ortak Sınav",
+          subjects: [],
+          counts: {},
+          answers: {}
+        }
+      },
+      logs: []
+    });
+
+    let db = loadData();
+    let focusedQ = 1;
+    let clickCount = 0;
+    let clickTimer = null;
+
+    function loadData() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        return parsed && parsed.exams ? { ...defaultData(), ...parsed } : defaultData();
+      } catch {
+        return defaultData();
+      }
+    }
+
+    function currentExam() {
+      return db.exams[db.activeExamId] || Object.values(db.exams)[0];
+    }
+
+    function logEvent(type, detail) {
+      db.logs.unshift({ t: new Date().toLocaleTimeString("tr-TR"), s: SESSION, type, detail });
+      db.logs = db.logs.slice(0, 100);
+      renderLogs();
+    }
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => (el.style.display = "none"), 2200);
+    }
+
+    function firebaseNodeUrl() {
+      const base = (db.firebaseUrl || "").trim().replace(/\/+$/, "");
+      return base ? `${base}/portal_data.json` : "";
+    }
+
+    async function pushFirebase() {
+      const url = firebaseNodeUrl();
+      if (!url) {
+        document.getElementById("syncLabel").textContent = "Firebase: Ayarlanmadı";
+        return;
+      }
+      try {
+        const r = await fetch(url, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ updatedAt: Date.now(), exams: db.exams })
+        });
+        document.getElementById("syncLabel").textContent = r.ok ? "Firebase: Senkron" : "Firebase: Hata";
+      } catch {
+        document.getElementById("syncLabel").textContent = "Firebase: Bağlantı Yok";
+      }
+    }
+
+    async function pullFirebase() {
+      const url = firebaseNodeUrl();
+      if (!url) return toast("Önce Firebase URL girin.");
+      try {
+        const r = await fetch(url);
+        if (!r.ok) return toast("Firebase okunamadı.");
+        const payload = await r.json();
+        if (payload && payload.exams) {
+          db.exams = payload.exams;
+          const ids = Object.keys(db.exams);
+          if (!ids.includes(db.activeExamId)) db.activeExamId = ids[0] || "ex_1";
+          db.activeSubject = "";
+          saveLocal(false);
+          renderAll();
+          logEvent("FB_PULL", "Veri çekildi");
+          toast("Firebase verisi güncellendi.");
+        }
+      } catch {
+        toast("Firebase bağlantı hatası.");
+      }
+    }
+
+    function saveLocal(sync = true) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      if (sync) pushFirebase();
+    }
+
+    function getEntry(subj, q) {
+      const ex = currentExam();
+      ex.answers[subj] ??= {};
+      ex.answers[subj][q] ??= { choice: "", outcome: "" };
+      return ex.answers[subj][q];
+    }
+
+    function renderExams() {
+      const sel = document.getElementById("examSelect");
+      sel.innerHTML = "";
+      Object.entries(db.exams).forEach(([id, ex]) => {
+        const op = document.createElement("option");
+        op.value = id;
+        op.textContent = ex.name;
+        op.selected = id === db.activeExamId;
+        sel.appendChild(op);
+      });
+    }
+
+    function renderLobby() {
+      const ex = currentExam();
+      const grid = document.getElementById("subjectCards");
+      grid.innerHTML = "";
+
+      if (!ex.subjects.length) {
+        grid.innerHTML = `<div class="subject-card" style="grid-column:1/-1;cursor:default;">
+          <div class="name">Henüz ders tanımlı değil</div>
+          <div class="meta">Logoya 9 kez tıklayarak ayar panelinden ders ve soru sayısı ekleyin.</div>
+        </div>`;
+        return;
+      }
+
+      ex.subjects.forEach(subj => {
+        const total = ex.counts[subj] || 20;
+        let answered = 0;
+        for (let i = 1; i <= total; i++) {
+          if (getEntry(subj, i).choice) answered++;
+        }
+        const card = document.createElement("div");
+        card.className = "subject-card";
+        card.innerHTML = `<div class="name">${subj}</div><div class="meta">${answered} /${total} soru işaretlendi</div>`;
+        card.onclick = () => openSubject(subj);
+        grid.appendChild(card);
+      });
+    }
+
+    function openSubject(subj) {
+      db.activeSubject = subj;
+      focusedQ = 1;
+      document.getElementById("lobbyView").style.display = "none";
+      document.getElementById("workspaceView").classList.add("open");
+      document.getElementById("mobileDock").classList.add("open");
+      document.getElementById("headerTitle").textContent = subj;
+      document.getElementById("activeSubjectTitle").textContent = subj;
+      renderQuestions();
+    }
+
+    function backToLobby() {
+      db.activeSubject = "";
+      document.getElementById("workspaceView").classList.remove("open");
+      document.getElementById("mobileDock").classList.remove("open");
+      document.getElementById("lobbyView").style.display = "block";
+      document.getElementById("headerTitle").textContent = "Ders Seçimi";
+      renderLobby();
+    }
+
+    function setChoice(q, ch) {
+      const subj = db.activeSubject;
+      if (!subj) return;
+      const entry = getEntry(subj, q);
+      entry.choice = entry.choice === ch ? "" : ch;
+      focusedQ = q;
+      logEvent("SIK", `${subj} S${q
