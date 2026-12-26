@@ -111,7 +111,7 @@
       flex-shrink: 0;
     }
 
-    .logo-btn video {
+    .logo-btn img {
       width: 48px;
       height: 48px;
       object-fit: cover;
@@ -126,7 +126,7 @@
       color: var(--accent);
     }
 
-    .logo-btn.fallback video { display: none; }
+    .logo-btn.fallback img { display: none; }
     .logo-btn.fallback .logo-fallback { display: block; }
 
     .wrap {
@@ -221,7 +221,7 @@
 
     .modal {
       width: 100%;
-      max-width: 820px;
+      max-width: 840px;
       max-height: 88vh;
       overflow: auto;
       background: var(--glass-strong);
@@ -266,7 +266,7 @@
 
     .log-box {
       margin-top: 10px;
-      max-height: 180px;
+      max-height: 220px;
       overflow: auto;
       padding: 10px;
       border-radius: 12px;
@@ -312,7 +312,12 @@
 
   <header>
     <button type="button" class="logo-btn" id="logoBtn" aria-label="Logo">
-      <video id="logoVideo" src="Kesikkalkis.mp4" autoplay loop muted playsinline></video>
+      <img
+        id="logoImg"
+        src="https://raw.githubusercontent.com/yusufismailkizilkaya/ses786/main/SubhanAllah1.jpg"
+        alt="Logo"
+        referrerpolicy="no-referrer"
+      />
       <span class="logo-fallback">SINAV</span>
     </button>
   </header>
@@ -405,7 +410,7 @@
       </div>
 
       <div style="margin-top:14px;">
-        <label>Loglar</label>
+        <label>Giriş ve Değişiklik Logları (IP + Zaman + İşlem)</label>
         <div class="log-box" id="logBox"></div>
       </div>
     </div>
@@ -427,8 +432,7 @@
       "Türkçe", "Matematik", "Fizik", "Kimya", "Biyoloji", "Tarih", "Coğrafya",
       "Felsefe", "Din Kültürü", "İngilizce", "Almanca", "Edebiyat", "Geometri", "Sosyal Bilgiler"
     ];
-    const STORAGE_KEY = "sinav_rain_v5";
-    const SESSION = "s_" + Math.random().toString(36).slice(2, 7);
+    const STORAGE_KEY = "sinav_rain_v6";
 
     (() => {
       const box = document.getElementById("rainDrops");
@@ -468,6 +472,7 @@
     });
 
     let state = loadState();
+    let clientIp = "IP_ALINIYOR";
     let focusedQ = 1;
     let logoHits = 0;
     let logoTimer = null;
@@ -496,10 +501,31 @@
       toast._t = setTimeout(() => (el.style.display = "none"), 2200);
     }
 
-    function log(type, detail) {
-      state.logs.unshift({ t: new Date().toLocaleTimeString("tr-TR"), s: SESSION, type, detail });
-      state.logs = state.logs.slice(0, 100);
+    function log(type, detail, persist = false) {
+      const entry = {
+        t: new Date().toLocaleString("tr-TR"),
+        ip: clientIp,
+        type,
+        detail
+      };
+      state.logs.unshift(entry);
+      state.logs = state.logs.slice(0, 200);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       renderLogs();
+      if (persist) pushFirebase();
+    }
+
+    async function fetchClientIp() {
+      try {
+        const r = await fetch("https://api.ipify.org?format=json");
+        if (r.ok) {
+          const j = await r.json();
+          if (j && j.ip) clientIp = j.ip;
+        }
+      } catch {
+        clientIp = "BILINMIYOR";
+      }
+      log("GIRIS", `Sayfa açıldı (IP: ${clientIp})`, false);
     }
 
     function fbEndpoint() {
@@ -525,6 +551,9 @@
             if (!payload || !payload.exams) return;
             if ((payload.updatedAt || 0) <= (state.updatedAt || 0)) return;
             state.exams = payload.exams;
+            if (Array.isArray(payload.logs) && payload.logs.length > state.logs.length) {
+              state.logs = payload.logs.slice(0, 200);
+            }
             state.updatedAt = payload.updatedAt || Date.now();
             const ids = Object.keys(state.exams);
             if (!ids.includes(state.activeExam)) state.activeExam = ids[0] || "ex_1";
@@ -534,7 +563,7 @@
           } catch {}
         });
         eventSource.onerror = () => {
-          document.getElementById("fbStatusText").textContent = "Durum: Canlı dinleme beklemede (Rules/URL kontrol)";
+          document.getElementById("fbStatusText").textContent = "Durum: Canlı dinleme beklemede";
         };
       } catch {}
     }
@@ -549,7 +578,7 @@
           statusEl.textContent = "Durum: Bağlantı başarılı (OK)";
           toast("Firebase bağlantısı aktif.");
         } else {
-          statusEl.textContent = `Durum: Hata (${r.status} - Realtime Database Rules kontrol et)`;
+          statusEl.textContent = `Durum: Hata (${r.status})`;
           toast(`Firebase HTTP ${r.status}`);
         }
       } catch {
@@ -566,7 +595,11 @@
         const r = await fetch(url, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ updatedAt: state.updatedAt, exams: state.exams })
+          body: JSON.stringify({
+            updatedAt: state.updatedAt,
+            exams: state.exams,
+            logs: state.logs.slice(0, 200)
+          })
         });
         document.getElementById("fbStatusText").textContent =
           r.ok ? "Durum: Senkronize (PUT OK)" : `Durum: Yazma hatası (${r.status})`;
@@ -584,12 +617,12 @@
         const data = await r.json();
         if (data && data.exams) {
           state.exams = data.exams;
+          if (Array.isArray(data.logs)) state.logs = data.logs.slice(0, 200);
           state.updatedAt = data.updatedAt || Date.now();
           const ids = Object.keys(state.exams);
           if (!ids.includes(state.activeExam)) state.activeExam = ids[0] || "ex_1";
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
           renderAll();
-          log("FB_PULL", "Veri çekildi");
           toast("Firebase verisi yüklendi.");
         }
       } catch {
@@ -659,7 +692,7 @@
       const item = getAns(subj, q);
       item.choice = item.choice === ch ? "" : ch;
       focusedQ = q;
-      log("SIK", `${subj} S${q} -> ${item.choice || "-"}`);
+      log("SIK_DEGISTI", `${exam().name} | ${subj} S${q} -> ${item.choice || "BOŞ"}`, false);
       saveLocal();
       renderQuestions();
       if (state.autoScroll && item.choice) {
@@ -674,7 +707,7 @@
       const prev = getAns(subj, q - 1).outcome || "";
       if (!prev.trim()) return toast("Üst soruda kazanım yok.");
       getAns(subj, q).outcome = prev;
-      log("KOPYA", `${subj} S${q} <- S${q - 1}`);
+      log("KAZANIM_KOPYA", `${exam().name} | ${subj} S${q} <- S${q - 1}`, false);
       saveLocal();
       renderQuestions();
     }
@@ -723,7 +756,11 @@
         const inp = document.createElement("input");
         inp.placeholder = `${i}. soru kazanımı...`;
         inp.value = item.outcome || "";
-        inp.oninput = e => { item.outcome = e.target.value; saveLocal(); };
+        inp.onchange = e => {
+          item.outcome = e.target.value;
+          log("KAZANIM_GIRIS", `${exam().name} | ${subj} S${i}: "${item.outcome.slice(0, 60)}"`, false);
+          saveLocal();
+        };
 
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
@@ -781,6 +818,7 @@
           const [m] = ex.order.splice(dragIdx, 1);
           ex.order.splice(idx, 0, m);
           dragIdx = null;
+          log("DERS_SIRASI", `${ex.name} -> ${ex.order.join(" > ")}`, false);
           saveLocal();
           renderLobby();
           renderAdmin();
@@ -800,7 +838,10 @@
         cnt.value = ex.counts[subj] || 20;
         cnt.style.width = "84px";
         cnt.onchange = () => {
-          ex.counts[subj] = Math.max(1, Math.min(200, Number(cnt.value) || 20));
+          const old = ex.counts[subj] || 20;
+          const nextCnt = Math.max(1, Math.min(200, Number(cnt.value) || 20));
+          ex.counts[subj] = nextCnt;
+          log("SORU_SAYISI", `${ex.name} | ${subj}: ${old} -> ${nextCnt}`, false);
           saveLocal();
           if (state.activeSubject === subj) renderQuestions();
           renderLobby();
@@ -813,6 +854,7 @@
         del.onclick = () => {
           ex.order = ex.order.filter(s => s !== subj);
           if (state.activeSubject === subj) closeSubject();
+          log("DERS_SIL", `${ex.name} | ${subj}`, false);
           saveLocal();
           renderLobby();
           renderAdmin();
@@ -826,7 +868,7 @@
 
     function renderLogs() {
       document.getElementById("logBox").innerHTML = state.logs
-        .map(l => `<div>[${l.t}] (${l.s}) <b>${l.type}</b>: ${l.detail}</div>`)
+        .map(l => `<div>[${l.t}] <b>IP:${l.ip || "-"}</b> | <span>${l.type}</span>: ${l.detail}</div>`)
         .join("");
     }
 
@@ -841,8 +883,8 @@
     }
 
     const logoBtn = document.getElementById("logoBtn");
-    const logoVideo = document.getElementById("logoVideo");
-    logoVideo.addEventListener("error", () => logoBtn.classList.add("fallback"));
+    const logoImg = document.getElementById("logoImg");
+    logoImg.addEventListener("error", () => logoBtn.classList.add("fallback"));
 
     logoBtn.addEventListener("click", () => {
       logoHits++;
@@ -850,6 +892,7 @@
       logoTimer = setTimeout(() => (logoHits = 0), 3500);
       if (logoHits >= 9) {
         logoHits = 0;
+        log("AYAR_ACILDI", `Ayarlar açıldı (IP: ${clientIp})`, false);
         renderAdmin();
         document.getElementById("settingsModal").classList.add("open");
       }
@@ -863,6 +906,7 @@
     document.getElementById("examSelect").onchange = e => {
       state.activeExam = e.target.value;
       state.activeSubject = "";
+      log("SINAV_SEC", exam().name, false);
       saveLocal(false);
       renderAll();
     };
@@ -875,7 +919,7 @@
       state.activeExam = id;
       state.activeSubject = "";
       document.getElementById("newExamName").value = "";
-      log("SINAV_EKLE", name);
+      log("SINAV_EKLE", name, false);
       saveLocal();
       renderAll();
     };
@@ -888,7 +932,7 @@
       if (!ex.order.includes(name)) ex.order.push(name);
       ex.counts[name] = count;
       document.getElementById("subjectNameInput").value = "";
-      log("DERS_EKLE", `${name} (${count})`);
+      log("DERS_EKLE", `${ex.name} | ${name} (${count} soru)`, false);
       saveLocal();
       renderLobby();
       renderAdmin();
@@ -896,12 +940,14 @@
 
     document.getElementById("toggleScrollBtn").onclick = () => {
       state.autoScroll = !state.autoScroll;
+      log("OTO_KAYDIR", state.autoScroll ? "Açık" : "Kapalı", false);
       saveLocal(false);
       renderAdmin();
     };
 
     document.getElementById("saveFbBtn").onclick = () => {
       state.fbUrl = document.getElementById("fbUrlInput").value.trim() || DEFAULT_FIREBASE_URL;
+      log("FB_URL", state.fbUrl, false);
       saveLocal(true);
       connectLiveSync();
       testFirebase();
@@ -927,6 +973,7 @@
       a.download = `${ex.name.toLowerCase().replace(/\s+/g, "_")}_cevap_anahtari.csv`;
       a.click();
       URL.revokeObjectURL(url);
+      log("CSV_INDIR", ex.name, false);
     };
 
     document.querySelectorAll("[data-qopt]").forEach(b => {
@@ -961,6 +1008,7 @@
     setTimeout(playAudio, 9000);
 
     renderAll();
+    fetchClientIp();
     pullFirebase();
     connectLiveSync();
   </script>
